@@ -87,29 +87,73 @@ function kitPanel(){
 let w=s.work,a=w.kit||[],items=kitOptions()
 return '<h3>Рабочая папка · '+a.length+' / 3</h3><p>'+kits[s.level][w.r].split('|')[0]+'. Возьмите два необходимых материала и один инструмент для проверки.</p><div class="stack">'+mix(5,s.level*7+w.r+11).map(i=>btn((a.includes(i)?'✓ ':'')+items[i],'pack('+i+')',a.includes(i)?'active':'')).join('')+'</div><hr>'}
 const skills=['Знания','Практика','Сотрудничество'],steps=['Маршрут','Досье','План действий','Рабочая неделя','Событие','Дневник'],tasks=['Разбор источников','Пробное выполнение','Совместный разбор'],labSteps=['Бриф','Гипотеза','Эксперименты','Конструктор','Изменение условий','Заключение']
-function start(i){if(!db.who)return profile(i);g=i;s=db[i]??={id:crypto.randomUUID(),log:[],notes:{},level:0,phase:0,stats:[0,0,0],bonus:0,used:[],path:[],medals:[],work:{},points:0};render()}
+function newId(){if(crypto.randomUUID)return crypto.randomUUID();return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,v=>{let i=crypto.getRandomValues(new Uint8Array(1))[0]&15;return (v==='x'?i:(i&3)|8).toString(16)})}
+function start(i){
+ if(!db.who)return profile(i)
+ g=i;s=db[i]??={id:newId(),log:[],notes:{},level:0,phase:0,stats:[0,0,0],used:[],path:[],medals:[],work:{}}
+ s.marks??=[]
+ if(!s.exam&&!s.done){
+   s.legacy=s.log.length>0||s.phase>0
+   s.exam=true
+   if(g&&s.inGroup){let w=s.work;w.runs=w.runs.slice(0,5);w.base=0;w.pair=[0,1];if(s.phase===2&&w.runs.length===5)s.phase=3}
+ }
+ render()
+}
+function assess(title,ok,reason){
+ let id=s.level+'-'+title
+ if(s.marks.some(m=>m.id===id))return
+ s.marks.push({id,n:s.level,title,ok:!!ok})
+ if(!ok)(s.errors??=[]).push(title+'. '+reason)
+}
+function nextFeedback(){s.review=s.errors||[];s.errors=[]}
+function review(){return s.review?.length?'<aside class="review" role="status"><strong>Разбор ошибки</strong>'+s.review.map(x=>'<p>'+esc(x)+'</p>').join('')+'</aside>':''}
+function grade(){return Math.round(100*s.marks.filter(m=>m.ok).length/Math.max(1,s.marks.length))}
+function tally(){let marks=s.marks.filter(m=>m.n===s.level);return marks.map(m=>m.title+' '+(m.ok?'✓':'×')).join(' · ')}
+function notice(){return '<p class="rules">После сдачи шага изменить ответ нельзя. Ошибка снижает балл. Пояснение появится на следующем шаге.</p>'}
+function reportScore(){return 'Выполнено критериев · '+s.marks.filter(m=>m.ok).length+' из '+s.marks.length+(s.legacy?' · Учитываются только задания после обновления.':'')}
 function render(){if(s.done)return result();g?lab():career()}
 function refresh(){let y=scrollY;render();scrollTo(0,y)}
-function step(n=s.phase+1){s.phase=n;s.work.error='';render()}
+function step(n=s.phase+1){nextFeedback();s.phase=n;s.work.error='';render()}
 function error(t){s.work.error=t;refresh();$('feedback').scrollIntoView({block:'center'})}
 function head(title,sub){
 let labels=g?labSteps:steps
-return '<div class="row">'+tag((g?'Лаборатория':'Карьера')+' / '+(s.log.length+1)+' из '+(g?6:8)) +btn('К играм','home()','plain')+'</div><h2>'+title+'</h2><div class="scene"><canvas class="art" width="200" height="96"></canvas><strong>'+sub+'</strong></div><div class="rail">'+labels.map((v,i)=>'<span class="'+(s.phase==i?'now':s.phase>i?'been':'')+'">'+(i+1)+'. '+v+'</span>').join('')+'</div>'}
+return review()+'<div class="row">'+tag((g?'Лаборатория':'Карьера')+' / '+(s.log.length+1)+' из '+(g?6:8)) +btn('К играм','home()','plain')+'</div><h2>'+title+'</h2><div class="scene"><canvas class="art" width="200" height="96"></canvas><strong>'+sub+'</strong></div><div class="rail">'+labels.map((v,i)=>'<span class="'+(s.phase==i?'now':s.phase>i?'been':'')+'">'+(i+1)+'. '+v+'</span>').join('')+'</div>'}
 function page(h){show(h+'<div id="feedback" role="alert">'+(s.work.error?hint(s.work.error):'')+'</div>'+journal());let c=document.querySelector('canvas');if(c)draw(c,g,s.level,s.phase);save()}
 function journal(){return s.log.length?'<details><summary>Журнал · '+s.log.length+' записей</summary>'+s.log.map(x=>'<pre>'+esc(x)+'</pre>').join('<hr>')+'</details>':''}
 function mix(n,seed){let a=Array.from({length:n},(_,i)=>i);for(let i=n-1;i>0;i--){seed=(seed*9301+49297)%233280;let j=seed%(i+1);[a[i],a[j]]=[a[j],a[i]]}if(a.every((x,i)=>x==i))a.reverse();return a}
 function buttons(a,f){return '<div class="stack">'+list(a.map((x,i)=>btn(x,f+'('+i+')')))+'</div>'}
 function pick(r){s.work.kit=[];s.work.r=r;step()}
 function toggle(i){let w=s.work,arr=w.selected??=[];if(arr.includes(i))arr.splice(arr.indexOf(i),1);else if(arr.length<2)arr.push(i);else return error('Уберите одну отметку, чтобы выбрать другой документ.');w.error='';refresh()}
-function evidence(d){let w=s.work;return '<h3>'+d[0]+'</h3><p>'+d[1]+' Выберите две записи.</p><div class="stack">'+mix(5,s.level+g*21+3).map((i,j)=>btn(((w.selected||[]).includes(i)?'✓ ':'')+String.fromCharCode(1040+j)+'. '+d[i+2],'toggle('+i+')',(w.selected||[]).includes(i)?'active':'')).join('')+'</div>'+go('Проверить улики','verifyEvidence()')}
-function verifyEvidence(){let w=s.work,d=(g?labs[s.level][4]:jobs[s.level][3]).split('|');if(w.selected?.length!=2||w.selected.some(i=>i>1)){w.mistakes=(w.mistakes||0)+1;return error(d[7])}step()}
+function evidence(d){let w=s.work;return '<h3>'+d[0]+'</h3><p>'+d[1]+' Выберите две записи.</p><div class="stack">'+mix(5,s.level+g*21+3).map((i,j)=>btn(((w.selected||[]).includes(i)?'✓ ':'')+String.fromCharCode(1040+j)+'. '+d[i+2],'toggle('+i+')',(w.selected||[]).includes(i)?'active':'')).join('')+'</div>'+go('Сдать ответ','verifyEvidence()')}
+function verifyEvidence(){
+ let w=s.work,d=(g?labs[s.level][4]:jobs[s.level][3]).split('|')
+ if(w.selected?.length!==2)return error('Отметьте две записи для сдачи.')
+ assess('Документы',w.selected.every(i=>i<2),d[7]+' Подходящие записи — «'+d[2]+'» и «'+d[3]+'».')
+ step()
+}
 function orderPick(i){let a=s.work.order??=[];a.includes(i)?a.splice(a.indexOf(i),1):a.push(i);s.work.error='';refresh()}
-function verifyOrder(){let a=s.work.order||[],i=Array.from({length:5},(_,k)=>k).find(k=>a[k]!=k);if(i!=null){s.work.mistakes=(s.work.mistakes||0)+1;return error('Пересмотрите шаг '+(i+1)+'. Следующее действие — '+jobs[s.level][4].split('|')[i+1]+'. Нажмите на блок, чтобы убрать его.')}step()}
+function verifyOrder(){
+ let a=s.work.order||[],order=jobs[s.level][4].split('|').slice(1)
+ if(a.length!==5)return error('Разместите все пять действий.')
+ let pos=a.findIndex((v,i)=>v!==i)
+ assess('Порядок действий',pos<0,'Первое расхождение на шаге '+(pos+1)+'. Последовательность по условию задачи — '+order.join(' → ')+'.')
+ step()
+}
 function shiftTime(i,k){let w=s.work;if(w.hours[i]+k<0||w.hours[i]+k>6||sum(w.hours)+k>10)return;w.hours[i]+=k;w.error='';refresh()}
 const sum=a=>a.reduce((x,y)=>x+y,0)
 function changeHours(i,k){shiftTime(i,k)}
-function approveWeek(){let w=s.work;if(![0,1,3].every(i=>w.kit.includes(i))){w.mistakes=(w.mistakes||0)+1;return error('Проверьте рабочую папку. '+(w.kit.includes(3)?'Для решения пригодится '+kitOptions()[w.kit.includes(0)?1:0]+'.':'Выберите инструмент для проверки — '+kitOptions()[3]+'.'))}if(sum(w.hours)!=10||Math.min(...w.hours)<1||w.hours[w.r]<3)return error('Распределите все 10 часов. Каждому виду работы нужен хотя бы час, профильному — от трёх.');step()}
-function incident(i){s.work.event=i;step()}
+function approveWeek(){
+ let w=s.work,items=kitOptions()
+ if(w.kit.length!==3||sum(w.hours)!==10)return error('Выберите три материала и распределите все десять часов.')
+ assess('Рабочая папка',[0,1,3].every(i=>w.kit.includes(i)),'Для задачи нужны «'+items[0]+'» и «'+items[1]+'». Инструмент проверки — «'+items[3]+'».')
+ assess('Распределение времени',Math.min(...w.hours)>=1&&w.hours[w.r]>=3,'В плане требуется минимум час на каждый вид работы и три на «'+tasks[w.r]+'». В вашем плане '+w.hours.join(' / ')+' ч.')
+ w.packed=w.kit.map(i=>items[i]);step()
+}
+function incident(i){
+ s.work.event=i
+ assess('Готовность к событию',s.work.hours[i]>=3,'Решение опирается на направление «'+tasks[i]+'». Вы выделили на него '+s.work.hours[i]+' ч при пороге готовности в 3 ч.')
+ step()
+}
 function routeMap(){
 let n=s.level,rows=jobs.map(([title,,paths],j)=>'<div class="stop"><small>'+(j+1)+'</small>'+paths.map(([v],i)=>j===n?btn(v,'pick('+i+')','plain'):'<span class="'+(s.path[j]===v?'completed':'')+'">'+v+'</span>').join('')+'</div>').join('')
 return '<details '+(n===0?'open':'')+'><summary>Карта маршрутов · '+(n+1)+' из 8</summary><div class="roads">'+rows+'</div></details>'}
@@ -118,26 +162,26 @@ let n=s.level,[name,intro,paths,ev,order,news,acts,q]=jobs[n],w=s.work,r=w.r,p=p
 let h=head(name,p?p[0]:'Глава '+(n+1))+'<div class="stats">'+s.stats.map((v,i)=>'<span>'+skills[i]+' <b>'+v+'</b></span>').join('')+'</div>'
 if(t==0){
 h+=routeMap()+'<p>'+intro+'</p>'
-if(n)h+=hint('Из прошлой главы · '+s.medals.at(-1)+'. '+['Вы получили доступ к библиотеке примеров.','Вам доступна учебная копия системы.','Коллеги готовы участвовать в проверке.'][s.perk]+' За применение этой опоры получите дополнительный балл навыка.')
-else h+=hint('На каждом этапе выберите одну из трёх веток. Специализация открывает экспертный финал, а равномерное развитие — универсальный.')
-h+=buttons(paths.map(([x,y,z],i)=>x+'<small>'+y+' Цель — '+z.toLowerCase()+'.</small><small>'+skills[i]+' +2</small>'),'pick')
+if(n)h+='<p>Из прошлой главы · '+s.medals[s.medals.length-1]+'</p>'
+else h+=notice()
+h+=buttons(paths.map(([x,y,z],i)=>x+'<small>'+y+' Цель — '+z.toLowerCase()+'.</small>'),'pick')
 }
 if(t==1)h+=hint(p[1]+' '+p[2]+'.')+evidence(ev.split('|'))+'<hr>'+btn('Сменить маршрут','step(0)','plain')
-if(t==2)h+='<h3>'+arr[0]+'</h3><p>Соберите рабочий процесс по порядку. Нажатие на выбранный шаг возвращает его в набор.</p><div class="choices">'+mix(5,n+93).filter(i=>!a.includes(i)).map(i=>btn(arr[i+1],'orderPick('+i+')')).join('')+'</div><div class="stack">'+a.map((i,j)=>btn((j+1)+'. '+arr[i+1]+' ×','orderPick('+i+')','active')).join('')+'</div>'+go('Испытать порядок','verifyOrder()')
-if(t==3){let hrs=w.hours??=[1,1,1];h+=kitPanel()+'<h3>10 свободных часов</h3><p>'+p[2]+'. Оставьте хотя бы час на каждый вид работы. Профильное направление «'+tasks[r]+'» требует от трёх часов. Каждые два часа дают единицу навыка.</p>'+hint('Осталось часов · '+(10-sum(hrs)))+tasks.map((x,i)=>'<div class="row hour"><div>'+x+'<br><small>'+skills[i]+(s.perk===i?' · бонус от 4 часов':'')+'</small></div><div>'+btn('−','changeHours('+i+',-1)','plain')+' <b>'+hrs[i]+' ч</b> '+btn('+','changeHours('+i+',1)','plain')+'</div></div>').join('')+'<br>'+go('Провести неделю','approveWeek()')}
-if(t==4){let m=w.hours.indexOf(Math.max(...w.hours));h+='<h3>Вне плана</h3>'+hint(news)+'<p>'+['Вы собрали материалы, но ещё не проверили их в деле.','У вас есть пробный результат. Его придётся объяснить другим.','У вас есть поддержка коллег. Убедитесь, что решение сработает и без них.'][m]+'</p>'+buttons(acts.split('|').map((x,i)=>x+'<small>'+skills[i]+' +'+(w.hours[i]>=3?3:1)+' · '+(w.hours[i]>=3?'хватило подготовки':'понадобится повторная проба')+'</small>'),'incident')+btn('Пересмотреть неделю','step(3)','plain')}
+if(t==2)h+='<h3>'+arr[0]+'</h3><p>Соберите рабочий процесс по порядку. Нажатие на выбранный шаг возвращает его в набор.</p><div class="choices">'+mix(5,n+93).filter(i=>!a.includes(i)).map(i=>btn(arr[i+1],'orderPick('+i+')')).join('')+'</div><div class="stack">'+a.map((i,j)=>btn((j+1)+'. '+arr[i+1]+' ×','orderPick('+i+')','active')).join('')+'</div>'+go('Сдать последовательность','verifyOrder()')
+if(t==3){let hrs=w.hours??=[1,1,1];h+=kitPanel()+'<h3>10 свободных часов</h3><p>'+p[2]+'. Оставьте хотя бы час на каждый вид работы. Профильное направление «'+tasks[r]+'» требует от трёх часов. Для самостоятельной работы в любой области потребуется не менее трёх часов подготовки.</p>'+hint('Осталось часов · '+(10-sum(hrs)))+tasks.map((x,i)=>'<div class="row hour"><div>'+x+'<br><small>'+skills[i]+'</small></div><div>'+btn('−','changeHours('+i+',-1)','plain')+' <b>'+hrs[i]+' ч</b> '+btn('+','changeHours('+i+',1)','plain')+'</div></div>').join('')+'<br>'+go('Провести неделю','approveWeek()')}
+if(t==4)h+='<h3>Вне плана</h3>'+hint(news)+'<p>Выберите действие с учётом подготовки.</p>'+hint(tasks.map((v,i)=>v+' · '+w.hours[i]+' ч').join('\n'))+buttons(acts.split('|'),'incident')
 if(t==5){
 let i=w.event,weak=w.hours[i]<3
-h+=hint(news+'\n'+acts.split('|')[i]+'. '+(weak?'На самостоятельной пробе возникло затруднение. Добавьте в отчёт корректирующее упражнение.':'Решение удалось проверить в срок. Обоснуйте его на примере.'))+'<h3>Дневник · '+p[0]+'</h3><details><summary>Открыть материалы главы</summary>'+hint(p[1]+' '+p[2]+'\n'+ev.split('|').slice(2,4).join('\n')+'\n'+arr.slice(1).join(' → '))+'</details>'+note('c'+n,q)+note('p'+n,'Ваша цель — '+p[2].toLowerCase()+'. '+(weak?'Опишите повторную пробу и способ исправления.':'Приведите фрагмент вашего решения и способ его проверки.'))+go(n==7?'Завершить и отправить':'Завершить главу','commit()')+' '+btn('К событию','step(4)','plain')}
+h+=hint(news+'\n'+acts.split('|')[i]+'. '+(weak?'На самостоятельной пробе возникло затруднение. Добавьте в отчёт корректирующее упражнение.':'Решение удалось проверить в срок. Обоснуйте его на примере.'))+'<h3>Дневник · '+p[0]+'</h3><details><summary>Открыть материалы главы</summary>'+hint(p[1]+' '+p[2]+'\n'+w.selected.map(v=>ev.split('|')[2+v]).join('\n')+'\n'+w.order.map(i=>arr[1+i]).join(' → '))+'</details>'+note('c'+n,q)+note('p'+n,'Ваша цель — '+p[2].toLowerCase()+'. '+(weak?'Опишите повторную пробу и способ исправления.':'Приведите фрагмент вашего решения и способ его проверки.'))+go(n==7?'Завершить и отправить':'Завершить главу','commit()')}
 page(h)}
 function commit(){
 let n=s.level,w=s.work,i=w.event,[name,,paths,ev,ord,news,acts,q]=jobs[n],p=paths[w.r];if(!valid('c'+n,'p'+n))return
 s.stats=s.stats.map((v,j)=>v+(w.r==j?2:0)+Math.floor(w.hours[j]/2)+(i==j?(w.hours[j]>=3?3:1):0)+(j===s.perk&&w.hours[j]>=4?1:0))
-s.bonus+=w.hours[i]>=3?2:1;s.perk=i;s.path.push(p[0]);s.medals.push(['Справочник','Тренажёр','Поддержка команды'][i])
-s.log.push(name+' / '+p[0]+'\n'+p[2]+'\nДоказательства: '+ev.split('|').slice(2,4).join('. ')+'\n'+ord+'\nРабочая папка: '+w.kit.map(i=>kitOptions()[i]).join(', ')+'\nЧасы (теория / практика / совместно) '+w.hours.join('/')+' · исправлений '+(w.mistakes||0)+'\n'+news+' '+acts.split('|')[i]+'\n'+q+'\n'+s.notes['c'+n]+'\nРешение: '+s.notes['p'+n])
+s.perk=i;s.path.push(p[0]);s.medals.push(['Справочник','Тренажёр','Поддержка команды'][i])
+s.log.push(name+' / '+p[0]+'\n'+p[2]+'\nДоказательства: '+w.selected.map(v=>ev.split('|')[v+2]).join('. ')+'\n' +w.order.map(v=>ord.split('|')[1+v]).join(' → ')+'\nРабочая папка: '+(w.packed||w.kit.map(i=>kitOptions()[i])).join(', ')+'\nЧасы (теория / практика / совместно) '+w.hours.join('/')+'\n'+tally()+'\n'+news+' '+acts.split('|')[i]+'\n'+q+'\n'+s.notes['c'+n]+'\nРешение: '+s.notes['p'+n])
 if(n<7){s.level++;s.work={};step(0);return}
 let a=s.stats,m=Math.max(...a),k=a.indexOf(m),title=Math.min(...a)>=20?'Универсальный специалист':(m>=36?['Эксперт по регламентам','Архитектор городских сервисов','Координатор проектов']:['Аналитик','Специалист по внедрению','Консультант'])[k]
-finish(title,80+s.bonus+Math.min(4,Math.floor(Math.min(...a)/4)),skills.map((v,j)=>v+' '+a[j]).join(' · '))}
+finish(title,grade(),skills.map((v,j)=>v+' '+a[j]).join(' · '))}
 const labs=[
 ['Справочная служба','Восемь новых работников впервые заполняют карточку обращения. Научите их отличать обязательные поля от дополнительных.','Точность заполнения',[0,1,0,0],
 'Что мешает новичкам?|Найдите признаки того, что группе нужен наглядный образец с пошаговой опорой.|Шесть человек не находят номер обращения на экране|После показа на большом экране всю форму заполняют семеро из восьми|У двоих опыт работы в торговле|Принтер стоит у двери|Все слушатели вовремя пришли на занятие|Найдите описание затруднения и результат пробного показа.',
@@ -171,42 +215,56 @@ function win(x){return x[0]>=90&&x[1]>=82&&x[2]<=34}
 function choose(i){s.level=i;s.work={settings:[0,0,0,0],runs:[],plan:[]};s.inGroup=true;step(0)}
 function changeFactor(i,k){s.work.settings[i]=k;s.work.error='';refresh()}
 function setBase(i){s.work.base=i;s.work.settings=s.work.runs[i].slice();s.work.error='';refresh()}
-function reportTrial(x,i){let [a,b,c]=estimate(s.level,x);return '<div class="trial"><div class="row"><b>№ '+(i+1)+(win([a,b,c])?' ✓':'')+'</b>'+btn('Взять за основу','setBase('+i+')','plain')+'</div><p>'+digits(x)+'</p>'+[a,b,c].map((v,k)=>'<small>'+[labs[s.level][2],'Новая задача','Нагрузка'][k]+' · '+v+'%</small><div class="meter"><i style="width:'+v+'%;background:'+['#65efd4','#b6a4ff','#ffb768'][k]+'"></i></div>').join('')+'</div>'}
-function beginTrials(){if(valid('h'+s.level))step()}
+function reportTrial(x,i){let [a,b,c]=estimate(s.level,x);return '<div class="trial"><div class="row"><b>№ '+(i+1)+'</b>'+(s.phase===2?btn('Взять за основу','setBase('+i+')','plain'):'')+'</div><p>'+digits(x)+'</p>'+[a,b,c].map((v,k)=>'<small>'+[labs[s.level][2],'Новая задача','Нагрузка'][k]+' · '+v+'%</small><div class="meter"><i style="width:'+v+'%;background:'+['#65efd4','#b6a4ff','#ffb768'][k]+'"></i></div>').join('')+'</div>'}
+function beginTrials(){if(valid('h'+s.level)){s.work.runs=[s.work.settings.slice()];s.work.base=0;step()}}
 function run(){
-let w=s.work,x=w.settings,a=w.runs,prev=a[w.base]
-let dup=a.findIndex(y=>String(y)==String(x))
-if(dup>=0)return error('Такой опыт уже есть под № '+(dup+1)+'. Возьмите его за основу или измените один параметр.')
-if(prev&&prev.filter((v,i)=>v!=x[i]).length!=1)return error('Сравнивайте с опытом № '+(w.base+1)+'. Измените ровно один параметр или выберите другую основу.')
-a.push(x.slice());w.base=a.length-1;w.error='';refresh();$('latest').scrollIntoView({block:'center'})}
-function canBuild(){let a=s.work.runs;return a.length>=5&&[0,1,2,3].every(i=>a.some(x=>x[i]!=a[0][i]))&&a.some(x=>win(estimate(s.level,x)))}
-function construct(){if(!canBuild())return error('Нужны пять разных опытов, проверка всех четырёх факторов и хотя бы один опыт в целевой зоне. Нажмите «Подсказка» для разбора.');step()}
+ let w=s.work,a=w.runs,x=w.settings,prev=a[w.base]
+ if(a.length>=5||s.phase!==2)return
+ let ok=!a.some(v=>String(v)===String(x))&&x.filter((v,i)=>prev[i]!==v).length===1
+ w.pure=(w.pure!==false)&&ok
+ a.push(x.slice());w.base=a.length-1;w.error=''
+ if(a.length===5){
+   assess('Серия опытов',w.pure&&params.every((_,i)=>a.some(y=>y[i]!==a[0][i])),'В серии нужно менять по одному фактору за опыт, без повторов, и проверить все четыре фактора.')
+   assess('Результат серии',a.some(y=>win(estimate(s.level,y))),'Ни один опыт не выполнил одновременно три условия. Высокий показатель на текущей задаче сам по себе не гарантирует перенос навыка при допустимой нагрузке.')
+   step()
+ }else{
+   s.review=ok?[]:['Опыт № '+a.length+'. '+(a.slice(0,-1).some(v=>String(v)===String(x))?'Повтор комбинации не проверяет новый фактор.':'При одновременном изменении нескольких факторов нельзя определить вклад каждого.')+' Опыт засчитан в серию.']
+   render()
+ }
+}
+
+
+
+
+
+
+
 function lab(){
-if(!s.inGroup)return show(tag('Лаборатория · '+s.used.length+' из 6')+'<h2>Выберите группу</h2><p>Проведите шесть исследований в любом порядке. В каждом предстоит поставить гипотезу, сравнить не менее пяти опытов и проверить занятие в изменившихся условиях.</p><div class="stack">'+labs.map(([t,d,m],i)=>s.used.includes(i)?hint('✓ '+t):btn(t+'<small>'+d+'</small><small>Цель · '+m+'</small>','choose('+i+')')).join('')+'</div>'+journal())
+if(!s.inGroup)return show(review()+(s.used.length?'':notice())+tag('Лаборатория · '+s.used.length+' из 6')+'<h2>Выберите группу</h2><p>Проведите шесть исследований в любом порядке. В каждом предстоит поставить гипотезу, сравнить пять опытов и проверить занятие в изменившихся условиях.</p><div class="stack">'+labs.map(([t,d,m],i)=>s.used.includes(i)?hint('✓ '+t):btn(t+'<small>'+d+'</small><small>Цель · '+m+'</small>','choose('+i+')')).join('')+'</div>'+journal())
 let n=s.level,[title,desc,metric,opt,docs,news,solutions,challenge]=labs[n],w=s.work,a=w.runs,t=s.phase,x=w.settings,p=w.plan
 let h=head(title,metric)+'<p>'+desc+'</p>'
 if(t==0)h+=evidence(docs.split('|'))
-if(t==1)h+=hint('Из наблюдений\n'+docs.split('|').slice(2,4).join('\n'))+'<h3>Прогноз до начала опытов</h3><p>Выберите начальные параметры. Чтобы установить влияние одного фактора, меняйте только его.</p>'+controls(x)+note('h'+n,'Какой эффект вы ожидаете и какие данные опровергнут вашу гипотезу?')+go('В лабораторию','beginTrials()')
+if(t==1)h+='<h3>Гипотеза и опыт № 1</h3><p>Выберите условия первого опыта. В серии из пяти опытов проверьте все четыре фактора, меняя по одному за раз. Повторы учитываются как ошибки.</p>'+hint(metric+' ≥ 90 % · новая задача ≥ 82 % · нагрузка ≤ 34 %.')+controls(x)+note('h'+n,'Какой эффект вы ожидаете и какие данные опровергнут вашу гипотезу?')+go('Провести первый опыт','beginTrials()')
 if(t==2){
-let missing=params.filter((_,i)=>!a.some(y=>y[i]!=a[0][i])),best=a.findIndex(y=>win(estimate(n,y)))
-h+=hint('Целевая зона\n'+metric+' ≥ 90 % · новая задача ≥ 82 % · нагрузка ≤ 34 %.\nМинимум пять опытов. Измените каждый фактор хотя бы раз.')+'<small>Это условная модель для сравнения решений. Результаты не предсказывают поведение реальных групп.</small><hr>'
+
+h+=hint('Опыт № '+(a.length+1)+' из 5 · '+metric+' ≥ 90 % · новая задача ≥ 82 % · нагрузка ≤ 34 %.')+'<p>В каждом опыте измените один фактор относительно базы. За серию проверьте все четыре фактора без повторов. Показатели условные.</p>'
 if(a.length)h+='<b>База № '+(w.base+1)+'</b> · '+digits(a[w.base])+'<br>'+btn('Вернуть параметры','setBase('+w.base+')','plain')
-h+=controls(x)+go('Провести опыт','run()')+' <span id="latest">Опытов · '+a.length+'</span>'+hint((missing.length?'Ещё не проверено · '+missing.join(', '):'Все факторы проверены')+'\n'+(best<0?'Целевая зона пока не достигнута':'В целевой зоне опыт № '+(best+1)))+'<details><summary>Подсказка</summary><p>'+(x.every((v,i)=>opt[i]===v)?'Вы нашли оптимальное сочетание':'Попробуйте изменить '+params.map((v,i)=>v.toLowerCase()+' на «'+opts[i][opt[i]]+'»').filter((v,i)=>x[i]!=opt[i]).slice(0,1).join(''))+'. Если нашли подходящий вариант, возвращайтесь к нему и проверьте оставшиеся факторы по одному.</p></details>'
+h+=controls(x)+go('Провести опыт № '+(a.length+1),'run()')
 if(a.length>1)h+='<div class="diffGraph">'+a.map((y,j)=>'<div title="Опыт '+(j+1)+'">'+estimate(n,y).map((val,i)=>'<i style="height:'+val+'%;background:'+['#65efd4','#b6a4ff','#ffb768'][i]+'"></i>').join('')+'</div>').join('')+'</div><small style="color:#65efd4">'+metric+'</small> · <small style="color:#b6a4ff">Новая задача</small> · <small style="color:#ffb768">Нагрузка</small><p>Опыты слева направо в порядке проведения.</p>'
-if(canBuild())h+=go('Собрать занятие','construct()')
+
 h+='<div class="grid trials">'+a.map(reportTrial).reverse().join('')+'</div>'
 }
 if(t==3){
 let target=[1,3,4][opt[0]],minutes=sum(p.map(v=>v[1]))
-h+=hint('Соберите 45 минут из 5–7 разных блоков. Начните с входной пробы, закончите контрольной. Включите блок «'+modules[target]+'» на 10 минут или больше и один из двух вариантов проверки по ходу занятия — разбор ошибок или взаимопроверку.')
-h+='<div class="choices">'+modules.map((v,i)=>p.some(b=>b[0]==i)?'':btn(v,'appendBlock('+i+')')).join('')+'</div><h3>План · '+minutes+' / 45 мин</h3>'+p.map(([i,m],j)=>'<div class="row hour"><span>'+(j+1)+'. '+modules[i]+'</span><div>'+btn('−','duration('+j+',-5)','plain')+' '+m+' мин '+btn('+','duration('+j+',5)','plain')+' '+btn('×','cut('+j+')','plain')+'</div></div>').join('')+'<br>'+note('z'+n,'Составьте конкретное задание для центрального блока и критерий его проверки.')+go('Испытать занятие','checkPlan()')+' '+btn('К опытам','step(2)','plain')
+h+='<details><summary>Результаты пяти опытов</summary><div class="grid trials">'+a.map(reportTrial).join('')+'</div></details><p>Соберите занятие на 45 минут из 5–7 разных блоков. Предусмотрите диагностику, не менее 10 минут на основное действие группы, текущую проверку и итоговый контроль.</p>'
+h+='<div class="choices">'+modules.map((v,i)=>p.some(b=>b[0]==i)?'':btn(v,'appendBlock('+i+')')).join('')+'</div><h3>План · '+minutes+' / 45 мин</h3>'+p.map(([i,m],j)=>'<div class="row hour"><span>'+(j+1)+'. '+modules[i]+'</span><div>'+btn('−','duration('+j+',-5)','plain')+' '+m+' мин '+btn('+','duration('+j+',5)','plain')+' '+btn('×','cut('+j+')','plain')+'</div></div>').join('')+'<br>'+note('z'+n,'Составьте конкретное задание для центрального блока и критерий его проверки.')+go('Испытать занятие','checkPlan()')
 }
 if(t==4){
-h+='<h3>Повторное испытание</h3>'+hint(news)+'<p>Выберите замену центрального блока. Каждый вариант можно проверить.</p>'+buttons(solutions.split('|'),'adapt')
-if(w.alt!=null){let i=w.alt;h+=hint('Замена · '+solutions.split('|')[i]+'\n'+(i==opt[0]?'Метод сохранён. Группа готова к переносу на новый пример.':'Метод изменился. Добавьте опору, которая вернёт ученикам нужное действие — '+opts[0][opt[0]].toLowerCase()+'.'))+note('r'+n,'Как изменится порядок действий? Каким материалом вы замените исходный?')+go('Дать новую задачу','toConclusion()')}
-h+='<hr>'+btn('Пересобрать план','step(3)','plain')}
+h+='<h3>Изменение условий</h3>'+hint(news)+'<p>Выберите замену, которая сохранит основной метод обучения группы.</p>'+buttons(solutions.split('|'),'adapt')
+if(w.alt!=null)h+=hint('Ваш выбор · '+solutions.split('|')[w.alt])+note('r'+n,'Как изменится порядок действий? Каким материалом вы замените исходный?')+go('Сдать решение','toConclusion()')}
+
 if(t==5){
-h+=hint('Контрольная ситуация · '+challenge+'.')+'<details open><summary>Журнал опытов</summary>'+a.map((y,i)=>'<p>№ '+(i+1)+' · '+digits(y)+'<br><b>'+estimate(n,y).join(' / ')+' %</b></p>').join('')+'</details><p>Сравните два опыта, различающиеся ровно одним параметром. Укажите номера.</p><div class="grid">'+[0,1].map(i=>'<label>Опыт '+(i+1)+'<select onchange="pair('+i+',this.value)">'+a.map((_,j)=>'<option value="'+j+'" '+(w.pair[i]==j?'selected':'')+'>№ '+(j+1)+'</option>').join('')+'</select></label>').join('')+'</div>'+hint('Разность второго и первого опыта в процентных пунктах\n'+estimate(n,a[w.pair[1]]).map((v,i)=>[metric,'Новая задача','Нагрузка'][i]+' · '+(v-estimate(n,a[w.pair[0]])[i])).join('\n'))+hint('Исходная гипотеза · '+s.notes['h'+n])+note('d'+n,'Какой фактор изменился? Объясните разницу в результатах и сделайте вывод о гипотезе.')+note('f'+n,'Что должен сделать сотрудник в контрольной ситуации? Как проверить сохранение навыка через неделю?')+go(s.used.length==5?'Завершить и отправить':'Закрыть исследование','finishLab()')+' '+btn('К испытанию','step(4)','plain')}
+h+=hint('Контрольная ситуация · '+challenge+'.')+'<details open><summary>Журнал опытов</summary>'+a.map((y,i)=>'<p>№ '+(i+1)+' · '+digits(y)+'<br><b>'+estimate(n,y).join(' / ')+' %</b></p>').join('')+'</details><p>Сравните два опыта, различающиеся ровно одним параметром. Укажите номера.</p><div class="grid">'+[0,1].map(i=>'<label>Опыт '+(i+1)+'<select onchange="pair('+i+',this.value)">'+ '<option value="-1">Выберите</option>'+a.map((_,j)=>'<option value="'+j+'" '+(w.pair[i]==j?'selected':'')+'>№ '+(j+1)+'</option>').join('')+'</select></label>').join('')+'</div>'+hint('Исходная гипотеза · '+s.notes['h'+n])+note('d'+n,'Какой фактор изменился? Объясните разницу в результатах и сделайте вывод о гипотезе.')+note('f'+n,'Что должен сделать сотрудник в контрольной ситуации? Как проверить сохранение навыка через неделю?')+go(s.used.length==5?'Завершить и отправить':'Закрыть исследование','finishLab()')}
 page(h)}
 function controls(x){return params.map((t,i)=>'<h4>'+t+'</h4><div class="choices">'+opts[i].map((v,j)=>btn(v,'changeFactor('+i+','+j+')',x[i]==j?'active':'')).join('')+'</div>').join('')}
 function appendBlock(i){let p=s.work.plan;if(p.length>=7)return error('Уберите один блок, чтобы освободить место.');p.push([i,5]);s.work.error='';refresh()}
@@ -214,28 +272,34 @@ function duration(j,k){let a=s.work.plan[j];a[1]=Math.min(25,Math.max(5,a[1]+k))
 function cut(j){s.work.plan.splice(j,1);s.work.error='';refresh()}
 function checkPlan(){
 let n=s.level,p=s.work.plan,a=p.map(v=>v[0]),target=[1,3,4][labs[n][3][0]]
-if(a.length<5||a[0]!=0||a.at(-1)!=8)return error('Нужно от 5 до 7 блоков. Проверьте входную и контрольную пробы.')
-if(!p.some(([i,m])=>i==target&&m>=10))return error('Выделите минимум 10 минут на блок «'+modules[target]+'».')
-if(!a.some((i,j)=>[5,6].includes(i)&&j>a.indexOf(target)))return error('После центрального действия нужен разбор ошибок или взаимопроверка.')
-if(sum(p.map(x=>x[1]))!=45)return error('Измените продолжительность блоков кнопками «+» и «−» до 45 минут.')
-if(valid('z'+n))step()}
+if(a.length<5)return error('Добавьте минимум пять блоков.')
+if(!valid('z'+n))return
+assess('Границы занятия',a[0]===0&&a[a.length-1]===8,'Входная проба определяет исходный уровень до обучения, контрольная завершает работу.')
+assess('Основное действие',p.some(([i,m])=>i===target&&m>=10),'Задаче этой группы соответствует блок «'+modules[target]+'» продолжительностью от десяти минут.')
+assess('Текущий контроль',a.includes(target)&&a.some((i,j)=>[5,6].includes(i)&&j>a.indexOf(target)&&j<a.length-1),'Разбор ошибок или взаимопроверка должны следовать за основным действием до итоговой пробы.')
+assess('Время',sum(p.map(v=>v[1]))===45,'План занимает '+sum(p.map(v=>v[1]))+' мин. Продолжительность занятия по условию — 45 минут.')
+step()}
+
+
+
+
 function adapt(i){s.work.alt=i;refresh()}
-function toConclusion(){if(valid('r'+s.level)){s.work.pair??=[0,1];step()}}
+function toConclusion(){let n=s.level,w=s.work;if(!valid('r'+n))return;assess('Адаптация',w.alt===labs[n][3][0],'В новых условиях основной метод сохраняет вариант «'+labs[n][6].split('|')[labs[n][3][0]]+'».');w.pair=[-1,-1];step()}
 function pair(i,v){s.work.pair[i]=Number(v);refresh()}
 function finishLab(){
 let n=s.level,w=s.work,a=w.runs,[l,r]=w.pair,[title,desc,m,opt,docs,news,solutions,problem]=labs[n]
-if(a[l].filter((v,i)=>v!=a[r][i]).length!=1)return error('Для корректного сравнения выберите два опыта, различающиеся ровно одним фактором.')
+if(l<0||r<0)return error('Укажите оба номера опыта.')
 if(!valid('d'+n,'f'+n))return
-let best=Math.max(...a.map(y=>{let [u,v,c]=estimate(n,y);return Math.round(.5*u+.5*v+3-(c-19)*.2)}));s.points+=Math.min(100,best)
-s.log.push(title+'\n'+desc+'\nМетод, практика, обратная связь, форма. При числе опытов свыше 20 приведены первые и последние пять, успешные и сравниваемые.\nГипотеза: '+s.notes['h'+n]+'\n'+m+' / новая задача / нагрузка\n'+a.map((x,i)=>a.length<=20||i===l||i===r||i<5||i>=a.length-5||win(estimate(n,x))?(i+1)+'. '+digits(x)+' = '+estimate(n,x).join('/'):'').filter(Boolean).join('\n')+'\nПлан: '+w.plan.map(([i,k])=>modules[i]+' '+k+' мин').join(', ')+'\n'+s.notes['z'+n]+'\n'+news+' '+solutions.split('|')[w.alt]+'\n'+s.notes['r'+n]+'\nОпыты '+(l+1)+' и '+(r+1)+' — '+s.notes['d'+n]+'\n'+problem+' — '+s.notes['f'+n])
+assess('Сравнение опытов',a[l].filter((v,i)=>v!==a[r][i]).length===1,'Для вывода о влиянии одного фактора требуется ровно одно различие между опытами. В выбранной паре различий — '+a[l].filter((v,i)=>v!==a[r][i]).length+'.')
+s.log.push(title+'\n'+tally()+'\nЗаписи: '+w.selected.map(v=>docs.split('|')[v+2]).join(' / ')+'\n'+desc+'\nМетод, практика, обратная связь, форма.\nГипотеза: '+s.notes['h'+n]+'\n'+m+' / новая задача / нагрузка\n'+a.map((x,i)=>a.length<=20||i===l||i===r||i<5||i>=a.length-5||win(estimate(n,x))?(i+1)+'. '+digits(x)+' = '+estimate(n,x).join('/'):'').filter(Boolean).join('\n')+'\nПлан: '+w.plan.map(([i,k])=>modules[i]+' '+k+' мин').join(', ')+'\n'+s.notes['z'+n]+'\n'+news+' '+solutions.split('|')[w.alt]+'\n'+s.notes['r'+n]+'\nОпыты '+(l+1)+' и '+(r+1)+' — '+s.notes['d'+n]+'\n'+problem+' — '+s.notes['f'+n])
 s.used.push(n);s.inGroup=false;s.work={}
-if(s.used.length==6)finish('Шесть исследований завершены',Math.round(s.points/6),'Средний балл лучших опытов с учётом нагрузки');else step(0)}
+if(s.used.length===6){nextFeedback();finish('Шесть исследований завершены',grade(),'Пять опытов на группу')}else step(0)}
 
-function finish(title,score,info){s.done={title,score,info};s.data={id:s.id,who:db.who,game:g,title,score,info,work:s.log.join('\n\n').slice(0,44500)};result();send(s)}
-function result(){let d=s.done;show(tag('Финал / '+titles[g])+'<h2>'+d.title+'</h2><h3>'+d.score+' / 100</h3><p>'+d.info+'</p><small>'+(g?'Баллы отражают результаты опытов.':'80 за восемь глав, до 16 за подготовку к событиям и до 4 за баланс навыков.')+' Письменные ответы проверяет преподаватель.</small><div id="status" class="hint"></div><details><summary>Моя работа</summary><pre>'+esc(s.data.work)+'</pre></details><div class="row">'+go('К играм','home()')+btn('Скачать работу','download()')+btn('Играть заново','restart()')+'</div>');statusText()}
-function restart(){if(confirm('Начать новую попытку? Местная копия этой работы будет заменена.')){delete db[g];start(g)}}
+function finish(title,score,info){info=reportScore()+' · '+info;s.done={title,score,info};s.data={id:s.id,who:db.who,game:g,title,score,info,work:s.log.join('\n\n').slice(0,44500)};result();send(s)}
+function result(){let d=s.done;show(review()+tag('Финал / '+titles[g])+'<h2>'+d.title+'</h2><h3>'+d.score+' / 100</h3><p>'+d.info+'</p><small>'+'За каждый выполненный критерий начисляется один балл. Сумма пересчитывается на шкалу 0–100. Письменные ответы проверяет преподаватель.</small><div id="status" class="hint"></div><details><summary>Моя работа</summary><pre>'+esc(s.data.work)+'</pre></details><div class="row">'+go('К играм','home()')+btn('Скачать работу','download()')+'</div>');statusText()}
+
 function download(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([db.who.join(' ')+'\n'+titles[g]+'\n'+s.done.title+' · '+s.done.score+'\n'+s.data.work],{type:'text/plain;charset=utf-8'}));a.download='Практика-'+(g+1)+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
 function statusText(){if(!$('status'))return;$('status').innerHTML=s.sent?'Работа принята Google Таблицей.':!URL_SCRIPT?'Таблица пока не подключена. Скачайте работу.':busy.has(s.id)?'Отправляем работу…':'Нет подтверждения. Работа сохранена на устройстве. '+btn('Повторить отправку','send(s)','plain')}
-async function send(x){if(!URL_SCRIPT||!x?.data||x.sent||busy.has(x.id))return;busy.add(x.id);statusText();try{let res=await fetch(URL_SCRIPT,{method:'POST',body:JSON.stringify(x.data),signal:AbortSignal.timeout(30000)});let j=await res.json();if(j.id===x.id){x.sent=true;save()}}catch{}finally{busy.delete(x.id);statusText()}}
+async function send(x){if(!URL_SCRIPT||!x?.data||x.sent||busy.has(x.id))return;busy.add(x.id);statusText();let controller=new AbortController(),timer=setTimeout(()=>controller.abort(),30000);try{let res=await fetch(URL_SCRIPT,{method:'POST',body:JSON.stringify(x.data),signal:controller.signal});let j=await res.json();if(j.id===x.id){x.sent=true;save()}}catch{}finally{clearTimeout(timer);busy.delete(x.id);statusText()}}
 function sync(){send(db[0]);send(db[1])}
 window.addEventListener('online',sync);home();sync()
